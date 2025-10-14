@@ -161,4 +161,9 @@ jreleaser {
             }
         }
     }
+    release {
+        github {
+            skipRelease = true
+        }
+    }
 }
