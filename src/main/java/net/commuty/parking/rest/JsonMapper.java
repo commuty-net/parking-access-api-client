@@ -25,7 +25,7 @@ class JsonMapper implements Mapper {
         return new ObjectMapper()
                 .configure(FAIL_ON_UNKNOWN_PROPERTIES, false)
                 .registerModules(new JavaTimeModule())
-                .setSerializationInclusion(NON_NULL)
+                .setDefaultPropertyInclusion(NON_NULL)
                 .disable(WRITE_DATES_AS_TIMESTAMPS)
                 .disable(ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
                 .enable(READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE);
@@ -49,9 +49,5 @@ class JsonMapper implements Mapper {
     @Override
     public Error readError(InputStream stream) throws IOException {
         return read(stream, JsonError.class);
-    }
-
-    public ObjectMapper getMapper() {
-        return mapper;
     }
 }

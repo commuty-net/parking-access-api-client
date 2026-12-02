@@ -9,11 +9,15 @@ import net.commuty.parking.http.HttpRequestException;
 import net.commuty.parking.model.*;
 import org.slf4j.Logger;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.Callable;
+import java.util.zip.GZIPOutputStream;
 
 import static java.time.format.DateTimeFormatter.ISO_INSTANT;
 import static java.time.format.DateTimeFormatter.ISO_LOCAL_DATE;
@@ -31,6 +35,7 @@ public class ParkingAccessRestClient implements ParkingAccess {
     public static final String ACCESS_RIGHTS_URL = "/v2/access-rights";
     public static final String PARKING_SPOTS_RIGHTS_URL = "/v2/parking-sites/%s/parking-spots";
     public static final String APPLICATION_LOGS_URL = "/v2/application-logs";
+    public static final String CONNECTOR_METRICS_URL = "/v2/connector-metrics";
     public static final String REPORT_ACCESS_URL = "/v2/parking-sites/%s/access-logs";
     public static final String REPORT_MISSING_IDS_URL = "/v2/missing-user-ids";
     public static final String REPORT_AVAILABLE_SPOTS_COUNT_URL = "/v2/parking-sites/%s/counts";
@@ -44,10 +49,13 @@ public class ParkingAccessRestClient implements ParkingAccess {
     public static final String SUBJECT_ID_PARAM = "subjectId";
     public static final String INCLUDE_ATTRIBUTES_PARAM = "includeAttributes";
     private static final ZoneId UTC = ZoneId.of("UTC");
+    private static final String PROTOBUF = "application/x-protobuf";
+    private static final String GZIP = "gzip";
 
     private final Configuration configuration;
     private final HttpClient httpClient;
-    private String token;
+    // shared between threads, i.e. a metrics scheduler and the connector's own calls
+    private volatile String token;
 
     public ParkingAccessRestClient(Configuration configuration) {
         this.configuration = configuration;
@@ -216,6 +224,39 @@ public class ParkingAccessRestClient implements ParkingAccess {
 
         LOG.debug("Report Application log to Commuty");
         return withRetry(() -> httpClient.makePostRequest(APPLICATION_LOGS_URL, token, log, ApplicationLogResponse.class).getLogId());
+    }
+
+    @Override
+    public void reportConnectorMetrics(byte[] exportMetricsServiceRequest) throws CredentialsException, HttpRequestException, HttpClientException {
+        if (exportMetricsServiceRequest == null || exportMetricsServiceRequest.length == 0) {
+            throw new IllegalArgumentException("exportMetricsServiceRequest must not be null or empty");
+        }
+
+        LOG.debug("Report connector metrics to Commuty");
+        byte[] body = gzip(exportMetricsServiceRequest);
+        token = token != null ? token : authenticate();
+        try {
+            httpClient.makeBinaryPostRequest(CONNECTOR_METRICS_URL, token, PROTOBUF, GZIP, body);
+        } catch (HttpRequestException exception) {
+            if (!exception.isForbidden()) {
+                // No retry: the API throttles the metrics and the next push carries the same cumulative values.
+                throw exception;
+            }
+            LOG.trace("Token exception, refreshing token then try again");
+            token = authenticate();
+            httpClient.makeBinaryPostRequest(CONNECTOR_METRICS_URL, token, PROTOBUF, GZIP, body);
+        }
+    }
+
+    private static byte[] gzip(byte[] content) {
+        ByteArrayOutputStream compressed = new ByteArrayOutputStream();
+        try (GZIPOutputStream stream = new GZIPOutputStream(compressed)) {
+            stream.write(content);
+        } catch (IOException e) {
+            // cannot happen when writing in memory
+            throw new UncheckedIOException(e);
+        }
+        return compressed.toByteArray();
     }
 
     private <T> T withRetry(Callable<T> callable) throws HttpClientException, CredentialsException, HttpRequestException {

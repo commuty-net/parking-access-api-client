@@ -5,8 +5,8 @@ import org.slf4j.Logger;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.*;
-import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Map;
 
@@ -19,9 +19,10 @@ public class HttpClient {
     private static final Logger LOG = getLogger(HttpClient.class);
 
     private static final String GET = "GET";
-    private static final String POST = "GET";
+    private static final String POST = "POST";
     private static final String CONTENT_TYPE = "Content-Type";
     private static final String APPLICATION_JSON = "application/json; charset=UTF-8";
+    private static final String CONTENT_ENCODING = "Content-Encoding";
     private static final String ACCEPT = "Accept";
     private static final String AUTHORIZATION = "Authorization";
     private static final String TOKEN_TEMPLATE = "Bearer %s";
@@ -59,9 +60,40 @@ public class HttpClient {
     public <T> T makePostRequest(String path, String token, Object body, Class<T> type) throws HttpClientException, HttpRequestException {
         try {
             URL url = buildUrl(path);
-            HttpURLConnection connection = createPostConnection(url, token);
+            HttpURLConnection connection = createPostConnection(url, token, APPLICATION_JSON, APPLICATION_JSON);
             writeRequestBody(body, connection);
             return executeMethod(connection, type);
+        } catch (IOException | URISyntaxException e) {
+            LOG.trace("Unrecoverable issue when trying to build the HTTP Client", e);
+            throw new HttpClientException(e);
+        }
+    }
+
+    /**
+     * Posts a binary body as is. The body of a successful response is ignored.
+     *
+     * @param contentEncoding the encoding already applied to the body (i.e. <code>gzip</code>), or null if there is none.
+     */
+    public void makeBinaryPostRequest(String path, String token, String contentType, String contentEncoding, byte[] body) throws HttpClientException, HttpRequestException {
+        try {
+            // errors are reported as JSON
+            HttpURLConnection connection = createPostConnection(buildUrl(path), token, contentType, contentType + ", " + APPLICATION_JSON);
+            if (contentEncoding != null) {
+                connection.setRequestProperty(CONTENT_ENCODING, contentEncoding);
+            }
+            connection.setFixedLengthStreamingMode(body.length);
+            try (OutputStream payloadStream = connection.getOutputStream()) {
+                payloadStream.write(body);
+            }
+            try (InputStream stream = connection.getInputStream()) {
+                LOG.trace("{} [{}] {}", connection.getRequestMethod(), connection.getResponseCode(), connection.getURL());
+                while (stream.read() != -1) {
+                    // the response is drained to let the connection be reused
+                }
+            } catch (IOException e) {
+                LOG.trace("{} [{}] {}", connection.getRequestMethod(), connection.getResponseCode(), connection.getURL());
+                throw wrapToHttpRequestException(connection);
+            }
         } catch (IOException | URISyntaxException e) {
             LOG.trace("Unrecoverable issue when trying to build the HTTP Client", e);
             throw new HttpClientException(e);
@@ -132,15 +164,16 @@ public class HttpClient {
         return connection;
     }
 
-    private HttpURLConnection createPostConnection(URL url, String token) throws IOException {
+    private HttpURLConnection createPostConnection(URL url, String token, String contentType, String accept) throws IOException {
         HttpURLConnection connection = openConnection(url);
         connection.setRequestMethod(POST);
-        connection.setRequestProperty(CONTENT_TYPE, APPLICATION_JSON);
-        connection.setRequestProperty(ACCEPT, APPLICATION_JSON);
+        connection.setRequestProperty(CONTENT_TYPE, contentType);
+        connection.setRequestProperty(ACCEPT, accept);
         if (token != null && !token.trim().isEmpty()) {
             connection.setRequestProperty(AUTHORIZATION, String.format(TOKEN_TEMPLATE, token));
         }
         connection.setConnectTimeout(this.connectionTimeoutInMs);
+        connection.setReadTimeout(this.requestTimeoutInMs);
         connection.setDoOutput(true);
         return connection;
     }

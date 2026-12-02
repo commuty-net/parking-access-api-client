@@ -9,6 +9,8 @@ import static java.net.HttpURLConnection.*;
  *     <li>{@link #isForbidden()}: http status 403</li>
  *     <li>{@link #isUnauthorized()}: http status 401</li>
  *     <li>{@link #isBadRequest()}: http status 400</li>
+ *     <li>{@link #isTooManyRequests()}: http status 429</li>
+ *     <li>{@link #isServiceUnavailable()}: http status 503</li>
  * </ul>
  * <p>Sometimes, you will get more information via the {@link #getErrorResponse()} method. This exposes a reason and message property. For more information, consult the api documentation.</p>
  */
@@ -49,6 +51,20 @@ public class HttpRequestException extends ApiException {
      */
     public boolean isBadRequest() {
         return httpResponseCode == HTTP_BAD_REQUEST;
+    }
+
+    /**
+     * Indicates if too many requests were sent (http 429).
+     */
+    public boolean isTooManyRequests() {
+        return httpResponseCode == 429;
+    }
+
+    /**
+     * Indicates if the service is unavailable for now (http 503).
+     */
+    public boolean isServiceUnavailable() {
+        return httpResponseCode == HTTP_UNAVAILABLE;
     }
 
     /**

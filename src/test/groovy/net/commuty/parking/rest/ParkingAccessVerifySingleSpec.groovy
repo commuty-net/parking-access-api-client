@@ -1,5 +1,6 @@
 package net.commuty.parking.rest
 
+import net.commuty.parking.Configuration
 import net.commuty.parking.http.CredentialsException
 import net.commuty.parking.http.HttpClientException
 import net.commuty.parking.http.HttpRequestException
@@ -7,6 +8,7 @@ import spock.lang.Shared
 
 import static java.net.HttpURLConnection.HTTP_BAD_REQUEST
 import static java.net.HttpURLConnection.HTTP_OK
+import static java.util.concurrent.TimeUnit.SECONDS
 import static net.commuty.parking.model.UserId.fromBadgeNumber
 import static net.commuty.parking.model.UserId.fromEmail
 import static org.mockserver.model.HttpRequest.request
@@ -233,5 +235,35 @@ class ParkingAccessVerifySingleSpec extends RestWithAuthSpec {
 
         then:
         thrown(HttpClientException)
+    }
+
+    def """
+        #verifySingle(known parking site, known user)
+        Server answers slower than the request timeout
+        throws an exception instead of waiting forever
+        """() {
+        given:
+        def impatientClient = Configuration.Builder.create()
+                .withCredentials("dummy", "dummy")
+                .withRetryStrategy(0, 0)
+                .withTimeout(5000, 200)
+                .withHost("http://localhost:${mockServer.getLocalPort()}")
+                .build().toRestClient()
+        mockServer.when(
+                request()
+                        .withMethod("POST")
+                        .withPath("/v2/parking-sites/${validParkingSite}/access-requests")
+        ).respond(
+                response('{"granted":true}')
+                        .withStatusCode(HTTP_OK)
+                        .withDelay(SECONDS, 2)
+        )
+
+        when:
+        impatientClient.isGranted(validParkingSite, validUser)
+
+        then:
+        def exception = thrown(HttpClientException)
+        exception.cause instanceof SocketTimeoutException
     }
 }

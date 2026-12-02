@@ -160,4 +160,24 @@ public interface ParkingAccess {
      * @throws HttpClientException The query did not reached the api, i.e. there was a network issue.
      */
     UUID reportApplicationLog(ApplicationLog log) throws CredentialsException, HttpRequestException, HttpClientException;
+
+    /**
+     * <p>Push the technical metrics of a connector to Commuty, using the <a href="https://opentelemetry.io/docs/specs/otlp/#otlphttp">OTLP/HTTP</a> protocol.</p>
+     * <p>This client does not build the metrics: use an OpenTelemetry SDK to produce the Protobuf-encoded <code>ExportMetricsServiceRequest</code>.</p>
+     * <ul>
+     *   <li>Only the <b>cumulative</b> aggregation temporality is supported.</li>
+     *   <li>The request cannot exceed 1 MiB (uncompressed) nor 5000 data points.</li>
+     *   <li>Push once every 60 seconds. A connector cannot push more than once every 10 seconds, and never in parallel.</li>
+     *   <li>The resource attributes <code>deployment.environment.name</code> and <code>deployment.environment</code> are ignored: the environment is set by the API.</li>
+     *   <li>Metrics, attributes and labels must <b>never</b> contain personal data (user identifiers, emails, badge numbers, license plates...).</li>
+     * </ul>
+     * <p>Unlike the other methods, a refused request is <b>not retried</b> (the retry strategy is ignored), except once when the token must be refreshed.
+     * When {@link HttpRequestException#isTooManyRequests()} or {@link HttpRequestException#isServiceUnavailable()} is true, simply wait for the next interval.</p>
+     *
+     * @param exportMetricsServiceRequest The binary Protobuf-encoded OTLP <code>ExportMetricsServiceRequest</code>, not compressed (this client compresses it).
+     * @throws CredentialsException Your username or password is invalid.
+     * @throws HttpRequestException The query was sent to the api but the status is unsuccessful (HTTP status code &ge; 400). See {@link HttpRequestException} for more details.
+     * @throws HttpClientException The query did not reached the api, i.e. there was a network issue.
+     */
+    void reportConnectorMetrics(byte[] exportMetricsServiceRequest) throws CredentialsException, HttpRequestException, HttpClientException;
 }

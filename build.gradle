@@ -6,15 +6,17 @@ plugins {
     id "maven-publish"
     id "groovy"
     id "org.sonarqube" version "$sonarqubeVersion"
-    id "com.github.ben-manes.versions" version "$outdatedVersion"
+    id "io.github.ben-manes.versions" version "$outdatedVersion"
     id "org.jreleaser" version "$jReleaserVersion"
 }
 
 group "net.commuty"
-version "2.9.0"
+version "2.10.0"
 
-sourceCompatibility = JavaVersion.VERSION_1_8
-targetCompatibility = JavaVersion.VERSION_1_8
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
 
 repositories {
     mavenCentral()
@@ -24,7 +26,7 @@ repositories {
 dependencies {
     implementation (
             "com.fasterxml.jackson.core:jackson-databind:$jacksonVersion",
-            "com.fasterxml.jackson.core:jackson-annotations:$jacksonVersion",
+            "com.fasterxml.jackson.core:jackson-annotations:$jacksonAnnotationsVersion",
             "com.fasterxml.jackson.datatype:jackson-datatype-jsr310:$jacksonVersion",
             "org.slf4j:slf4j-api:$slf4jVersion"
     )
@@ -44,10 +46,10 @@ compileJava {
     options.compilerArgs = ["--release", "8"]
 }
 
-task compileModuleInfoJava(type: JavaCompile) {
+tasks.register('compileModuleInfoJava', JavaCompile) {
     classpath = files()
     source = "src/main/java/module-info.java"
-    destinationDir = compileJava.destinationDir
+    destinationDirectory = compileJava.destinationDirectory
     doFirst {
         options.compilerArgs = [
                 "--release", "9",

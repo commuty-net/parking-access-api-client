@@ -27,14 +27,14 @@ To use this library in your project, you can do it via a maven dependency:
 <dependency>
     <groupId>net.commuty</groupId>
     <artifactId>parking-access-api-client</artifactId>
-    <version>2.9.0</version>
+    <version>2.10.0</version>
 </dependency>
 ```
 
 or via a gradle:
 
 ```
-implementation "net.commuty:parking-access-api-client:2.9.0
+implementation "net.commuty:parking-access-api-client:2.10.0
 ```
 
 ## Usage
@@ -276,6 +276,22 @@ public class Example {
 }
 ```
 
+
+### Push the metrics of a connector to Commuty
+
+Build an OTLP `ExportMetricsServiceRequest` with an OpenTelemetry SDK (cumulative temporality only), encode it with Protobuf and push it every 60 seconds.
+Metrics and their attributes must never contain personal data.
+
+```java
+byte[] exportMetricsServiceRequest = ...; // Protobuf-encoded, not compressed
+try {
+    client.reportConnectorMetrics(exportMetricsServiceRequest);
+} catch (HttpRequestException e) {
+    // Never retried by this library: wait for the next interval.
+    // e.isTooManyRequests(): pushed less than 10 seconds after the previous push.
+    // e.isServiceUnavailable(): the metrics cannot be received for now.
+}
+```
 
 ## Development
 
