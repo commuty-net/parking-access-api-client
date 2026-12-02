@@ -21,10 +21,6 @@ class Retry {
         return count;
     }
 
-    public int getIntervalInMs() {
-        return intervalInMs;
-    }
-
     public boolean isOver() {
         return count <= 0;
     }

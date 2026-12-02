@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.0] 2026-11-25
+
+* Added `reportConnectorMetrics` to push the OTLP metrics of a connector on '/v2/connector-metrics'.
+* Added `isTooManyRequests()` and `isServiceUnavailable()` on `HttpRequestException`.
+* Fixed: the request timeout is now applied to POST requests too (i.e. `isGranted`), they could wait forever.
+* Fixed: POST requests are explicitly sent as POST (they relied on a JDK fallback).
+* Upgrade dependencies
+
 ## [2.9.0] 2025-10-03
 
 * Added the `vehicleType` property on parking spots.
